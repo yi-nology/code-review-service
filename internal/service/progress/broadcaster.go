@@ -54,7 +54,8 @@ func (b *broadcaster) BroadcastEvent(room string, event progressEvent) {
 }
 
 func (b *broadcaster) Close() {
-	b.bc.Close()
+	// network v0.16.0 BREAKING：wsutil.Broadcaster.Close 变 Close(ctx) error。
+	b.bc.Close(context.Background())
 }
 
 // eventBridge 把底座总线上的帧转成前端订阅的进度事件格式并推给 websocket 客户端。
