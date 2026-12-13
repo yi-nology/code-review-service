@@ -182,10 +182,10 @@ require (
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/next-bin/go-gitee v0.0.0-20260521141902-36ce436eee18 // indirect
 	github.com/nikolalohinski/gonja v1.5.3 // indirect
-	github.com/oekit/authx v0.19.0 // indirect
+	github.com/oekit/authx v0.19.1 // indirect
 	github.com/oekit/core/transport/hertzbridge v0.1.2 // indirect
 	github.com/oekit/nns v0.14.2 // indirect
-	github.com/oekit/nns/nacos v0.2.0 // indirect
+	github.com/oekit/nns/nacos v0.2.1 // indirect
 	github.com/oekit/registry v0.11.5 // indirect
 	github.com/oekit/registry/nacosimpl v0.3.4 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
