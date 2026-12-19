@@ -21,14 +21,14 @@ require (
 	github.com/oekit/bootstrap/obs v0.2.29
 	github.com/oekit/concurrency v0.51.0
 	github.com/oekit/core v0.23.1
-	github.com/oekit/gormx v0.17.1
+	github.com/oekit/gormx v0.18.0
 	github.com/oekit/hertz v0.19.3
 	github.com/oekit/kitx v0.9.1
 	github.com/oekit/logx v0.15.1
 	github.com/oekit/metrics v0.4.4
 	github.com/oekit/middleware v0.31.0
 	github.com/oekit/network v0.16.0
-	github.com/oekit/pkg v0.82.0
+	github.com/oekit/pkg v0.84.0
 	github.com/oekit/registry/nacos v0.4.2
 	github.com/oekit/tracing v0.7.0
 	github.com/oekit/workflow v0.11.7
@@ -182,7 +182,7 @@ require (
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/next-bin/go-gitee v0.0.0-20260521141902-36ce436eee18 // indirect
 	github.com/nikolalohinski/gonja v1.5.3 // indirect
-	github.com/oekit/authx v0.19.1 // indirect
+	github.com/oekit/authx v0.20.0 // indirect
 	github.com/oekit/core/transport/hertzbridge v0.1.2 // indirect
 	github.com/oekit/nns v0.14.2 // indirect
 	github.com/oekit/nns/nacos v0.2.1 // indirect
