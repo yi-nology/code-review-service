@@ -19,18 +19,18 @@ require (
 	github.com/oekit/bootstrap v0.9.2
 	github.com/oekit/bootstrap/nacos v0.3.28
 	github.com/oekit/bootstrap/obs v0.2.29
-	github.com/oekit/concurrency v0.51.0
+	github.com/oekit/concurrency v0.52.0
 	github.com/oekit/core v0.23.1
 	github.com/oekit/gormx v0.18.0
 	github.com/oekit/hertz v0.19.3
 	github.com/oekit/kitx v0.9.1
-	github.com/oekit/logx v0.15.1
+	github.com/oekit/logx v0.16.0
 	github.com/oekit/metrics v0.4.4
 	github.com/oekit/middleware v0.31.0
 	github.com/oekit/network v0.16.0
 	github.com/oekit/pkg v0.85.0
 	github.com/oekit/registry/nacos v0.4.2
-	github.com/oekit/tracing v0.7.0
+	github.com/oekit/tracing v0.8.0
 	github.com/oekit/workflow v0.11.7
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/prometheus/client_golang v1.25.0
@@ -186,8 +186,8 @@ require (
 	github.com/nikolalohinski/gonja v1.5.3 // indirect
 	github.com/oekit/authx v0.20.0 // indirect
 	github.com/oekit/core/transport/hertzbridge v0.1.2 // indirect
-	github.com/oekit/nns v0.14.2 // indirect
-	github.com/oekit/nns/nacos v0.2.1 // indirect
+	github.com/oekit/nns v0.15.0 // indirect
+	github.com/oekit/nns/nacos v0.3.0 // indirect
 	github.com/oekit/registry v0.11.5 // indirect
 	github.com/oekit/registry/nacosimpl v0.3.4 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
