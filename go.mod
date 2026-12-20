@@ -21,11 +21,11 @@ require (
 	github.com/oekit/bootstrap/obs v0.2.29
 	github.com/oekit/concurrency v0.52.0
 	github.com/oekit/core v0.23.1
-	github.com/oekit/gormx v0.18.0
+	github.com/oekit/gormx v0.19.0
 	github.com/oekit/hertz v0.19.3
 	github.com/oekit/kitx v0.9.1
 	github.com/oekit/logx v0.16.0
-	github.com/oekit/metrics v0.4.4
+	github.com/oekit/metrics v0.5.0
 	github.com/oekit/middleware v0.31.0
 	github.com/oekit/network v0.16.0
 	github.com/oekit/pkg v0.85.0
@@ -270,6 +270,7 @@ require (
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	gorm.io/driver/mysql v1.6.0 // indirect
+	gorm.io/plugin/dbresolver v1.6.2 // indirect
 	modernc.org/libc v1.83.3 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.13.2 // indirect
