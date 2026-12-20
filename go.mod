@@ -26,12 +26,12 @@ require (
 	github.com/oekit/kitx v0.9.1
 	github.com/oekit/logx v0.16.0
 	github.com/oekit/metrics v0.5.0
-	github.com/oekit/middleware v0.31.0
-	github.com/oekit/network v0.16.0
+	github.com/oekit/middleware v0.32.0
+	github.com/oekit/network v0.17.0
 	github.com/oekit/pkg v0.85.0
 	github.com/oekit/registry/nacos v0.4.2
 	github.com/oekit/tracing v0.8.0
-	github.com/oekit/workflow v0.11.7
+	github.com/oekit/workflow v0.12.0
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/prometheus/client_golang v1.25.0
 	github.com/swaggo/files v1.0.1
@@ -203,7 +203,6 @@ require (
 	github.com/prometheus/common v0.74.0 // indirect
 	github.com/prometheus/procfs v0.23.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
-	github.com/rogpeppe/go-internal v1.16.0 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
 	github.com/sergi/go-diff v1.4.5 // indirect
 	github.com/shirou/gopsutil/v4 v4.26.11 // indirect
