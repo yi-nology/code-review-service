@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/andygrunwald/go-gerrit v1.2.0
-	github.com/apache/thrift v0.23.0
+	github.com/apache/thrift v0.25.0
 	github.com/cloudwego/eino v0.9.24
 	github.com/cloudwego/hertz v0.10.6
 	github.com/google/go-github/v72 v72.0.0
@@ -13,9 +13,9 @@ require (
 	github.com/hertz-contrib/websocket v0.2.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/mark3labs/mcp-go v1.10.0
-	github.com/oagentkit/guardx v0.30.0
-	github.com/oagentkit/llm v0.21.12
-	github.com/oagentkit/textx v0.14.0
+	github.com/oagentkit/guardx v0.34.0
+	github.com/oagentkit/llm v0.27.4
+	github.com/oagentkit/textx v0.16.0
 	github.com/oekit/bootstrap v0.9.2
 	github.com/oekit/bootstrap/nacos v0.3.28
 	github.com/oekit/bootstrap/obs v0.2.29
@@ -28,7 +28,7 @@ require (
 	github.com/oekit/metrics v0.4.4
 	github.com/oekit/middleware v0.31.0
 	github.com/oekit/network v0.16.0
-	github.com/oekit/pkg v0.84.0
+	github.com/oekit/pkg v0.85.0
 	github.com/oekit/registry/nacos v0.4.2
 	github.com/oekit/tracing v0.7.0
 	github.com/oekit/workflow v0.11.7
@@ -37,9 +37,9 @@ require (
 	github.com/swaggo/files v1.0.1
 	github.com/testcontainers/testcontainers-go v0.45.0
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.45.0
-	github.com/yi-nology/agent-memory v0.12.1
-	github.com/yi-nology/go-git-platform v1.0.6
-	github.com/yi-nology/goagent-kernel v0.80.0
+	github.com/yi-nology/agent-memory v0.16.0
+	github.com/yi-nology/go-git-platform v1.15.2
+	github.com/yi-nology/goagent-kernel v0.101.0
 	go.uber.org/fx v1.24.0
 	golang.org/x/time v0.16.0
 	gorm.io/datatypes v1.2.7
@@ -117,7 +117,7 @@ require (
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/go-openapi/core/json v0.0.5 // indirect
 	github.com/go-openapi/errors v0.22.9 // indirect
-	github.com/go-openapi/go-yaml v0.0.6 // indirect
+	github.com/go-openapi/go-yaml v0.0.7 // indirect
 	github.com/go-openapi/jsonpointer v1.0.4 // indirect
 	github.com/go-openapi/jsonreference v1.0.4 // indirect
 	github.com/go-openapi/spec v1.0.4 // indirect
@@ -223,8 +223,8 @@ require (
 	github.com/wk8/go-ordered-map/v2 v2.1.8 // indirect
 	github.com/xanzy/ssh-agent v0.3.3 // indirect
 	github.com/yargevad/filepathx v1.0.0 // indirect
-	github.com/yi-nology/go-gitcode v0.17.0 // indirect
-	github.com/yi-nology/go-gongfeng v0.5.0 // indirect
+	github.com/yi-nology/go-gitcode v0.18.0 // indirect
+	github.com/yi-nology/go-gongfeng v0.7.2 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	gitlab.com/gitlab-org/api/client-go/v3 v3.70.0 // indirect
