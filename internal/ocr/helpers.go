@@ -20,13 +20,16 @@ func errConfig(format string, args ...any) error {
 }
 
 // firstNonBlank 返回第一个非空白字符串（兼容 runner.firstNonBlank）。
+// pkg v0.89 slicex 重复特化已删：First(pred, slice...) → Find(slice, pred) (T, bool)。
 func firstNonBlank(values ...string) string {
-	return slicex.First(func(s string) bool { return strings.TrimSpace(s) != "" }, values...)
+	v, _ := slicex.Find(values, func(s string) bool { return strings.TrimSpace(s) != "" })
+	return v
 }
 
 // firstPositive 返回第一个正整数（兼容 runner.firstPositive）。
 func firstPositive(values ...int) int {
-	return slicex.First(func(v int) bool { return v > 0 }, values...)
+	v, _ := slicex.Find(values, func(v int) bool { return v > 0 })
+	return v
 }
 
 // formatIntEnv 格式化环境变量。
