@@ -28,7 +28,7 @@ require (
 	github.com/oekit/metrics v0.8.0
 	github.com/oekit/middleware v0.34.1
 	github.com/oekit/network v0.19.1
-	github.com/oekit/pkg v0.89.1
+	github.com/oekit/pkg v0.90.0
 	github.com/oekit/registry/nacos v0.4.2
 	github.com/oekit/tracing v0.11.0
 	github.com/oekit/workflow v0.14.0
