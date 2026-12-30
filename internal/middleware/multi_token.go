@@ -44,6 +44,17 @@ func MultiTokenAuth(src TokenSource, fallbackToken string) app.HandlerFunc {
 			return
 		}
 		token := extractBearerToken(c)
+		if token == "" && isProgressWSRequest(c) {
+			// 浏览器 WS 无法携带 Authorization 头：精确进度 WS 路由允许用
+			// 已鉴权端点签发的短时效 ticket（绑定路径中的 review ID）握手。
+			reviewID, ok := progressReviewIDFromPath(path)
+			if ok && auth.VerifyProgressTicket(fallbackToken, reviewID, string(c.Query("ticket")), time.Now()) {
+				c.Next(ctx)
+				return
+			}
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
 		if token == "" {
 			c.AbortWithStatus(http.StatusUnauthorized)
 			return
@@ -93,12 +104,12 @@ func shouldSkipAuth(path string) bool {
 			return true
 		}
 	}
+	// 进度 WS 路由不在此跳过：由 MultiTokenAuth 对精确路由校验 Bearer 或
+	// 短时效 ticket（见 isProgressWSRequest），不再按 /progress 后缀整体放行。
 	return strings.HasPrefix(path, "/swagger") ||
 		strings.HasPrefix(path, "/openapi.yaml") ||
 		strings.HasPrefix(path, "/api/v1/webhooks") ||
-		strings.HasPrefix(path, "/api/v1/settings/ocr/viewer/proxy") ||
-		// WebSocket upgrade 无法携带 Authorization header，progress WS 有 sameOrigin 校验防 CSRF。
-		strings.HasSuffix(path, "/progress")
+		strings.HasPrefix(path, "/api/v1/settings/ocr/viewer/proxy")
 }
 
 // TokenNameFromRequest 从 Hertz request context 取出鉴权通过的 token 名称。

@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"net/http"
 	"strings"
 
 	"github.com/cloudwego/hertz/pkg/app"
@@ -15,20 +16,30 @@ var DefaultSkipPaths = []string{
 }
 
 // BearerTokenAuth 返回 Bearer Token 认证中间件。
-// 委托给 ekit 的 mw.BearerTokenAuth。
+// 常规路径委托给 ekit 的 mw.BearerTokenAuth；进度 WS 精确路由单独收口：
+// 允许 Bearer 或 ?ticket= 短时效票据，不再按 /progress 后缀整体跳过鉴权。
 func BearerTokenAuth(token string) app.HandlerFunc {
-	return mw.BearerTokenAuth(
+	inner := mw.BearerTokenAuth(
 		mw.WithBearerToken(token),
 		mw.WithAuthSkipPaths(DefaultSkipPaths...),
 		mw.WithAuthSkipFunc(func(path string) bool {
 			return strings.HasPrefix(path, "/swagger") ||
 				strings.HasPrefix(path, "/openapi.yaml") ||
 				strings.HasPrefix(path, "/api/v1/webhooks") ||
-				strings.HasPrefix(path, "/api/v1/settings/ocr/viewer/proxy") ||
-				// WebSocket upgrade 无法携带 Authorization header，progress WS 有 sameOrigin 校验防 CSRF。
-				strings.HasSuffix(path, "/progress")
+				strings.HasPrefix(path, "/api/v1/settings/ocr/viewer/proxy")
 		}),
 	)
+	return func(ctx context.Context, c *app.RequestContext) {
+		if isProgressWSRequest(c) {
+			if authorizeProgressWSRequest(c, token) {
+				c.Next(ctx)
+				return
+			}
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
+		inner(ctx, c)
+	}
 }
 
 // SecurityHeaders 返回安全响应头中间件。

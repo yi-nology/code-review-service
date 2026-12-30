@@ -51,12 +51,14 @@ func InitHandler(progressManager *progress.ProgressManager, phaseReader progress
 // sameOrigin 校验请求 Origin 与当前 Host 同源。
 // 必须解析后严格比较 host 部分：前缀匹配（strings.HasPrefix(origin, scheme+host)）
 // 会被 http://<host>.attacker.com 这类域名绕过，导致跨站 WebSocket 劫持（CSWSH）。
-// Origin 缺失（部分非浏览器客户端）时放行，由 Bearer 认证保障安全；
+// Origin 缺失（非浏览器客户端）不再无条件放行：仅当请求携带显式凭据
+// （?ticket= 短时效票据或 Authorization 头，均已由全局鉴权中间件核验）时放行；
+// 零凭据的无 Origin 请求在中间件处已 401，进不到这里。
 // Host 头缺失或 Origin 非法时拒绝（fail closed）。
 func sameOrigin(r *app.RequestContext) bool {
 	origin := string(r.GetHeader("Origin"))
 	if origin == "" {
-		return true
+		return len(r.Query("ticket")) > 0 || len(r.GetHeader("Authorization")) > 0
 	}
 	host := string(r.GetHeader("Host"))
 	if host == "" {

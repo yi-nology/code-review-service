@@ -120,7 +120,6 @@ func TestShouldSkipAuth(t *testing.T) {
 		"/ping", "/healthz", "/health", "/ready", "/readyz", "/metrics", "/buildVersion",
 		"/swagger/index.html", "/openapi.yaml",
 		"/api/v1/webhooks/github", "/api/v1/settings/ocr/viewer/proxy?q=x",
-		"/api/v1/reviews/abc/progress",
 	}
 	for _, p := range skip {
 		if !shouldSkipAuth(p) {
@@ -129,6 +128,10 @@ func TestShouldSkipAuth(t *testing.T) {
 	}
 	noSkip := []string{
 		"/api/v1/reviews", "/api/v1/reviews/abc", "/api/v1/progress/other", "/apiv1/webhooks/x",
+		// 进度 WS 路由不再按后缀整体跳过：必须走凭据校验（Bearer 或短时效 ticket）。
+		"/api/v1/reviews/abc/progress",
+		// 票据签发端点必须保持 Bearer 鉴权。
+		"/api/v1/reviews/abc/progress/ticket",
 	}
 	for _, p := range noSkip {
 		if shouldSkipAuth(p) {

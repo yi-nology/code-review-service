@@ -232,10 +232,21 @@ POST /reviews/:id/sessions/:sessionId/cancel
 
 #### WebSocket Connection
 ```http
-WS /reviews/:id/progress
+WS /reviews/:id/progress?ticket=<ticket>
 ```
 
 Connect to receive real-time progress updates via WebSocket.
+
+进度 WS 需要凭据：浏览器先以 Bearer 调用 `GET /reviews/:id/progress/ticket` 换取短时效
+（30s）、绑定 review ID 的握手票据，再带 `?ticket=` 发起升级；非浏览器客户端也可直接
+携带 `Authorization: Bearer` 头升级。零凭据或跨站 Origin 的升级会被 401/403 拒绝。
+
+#### Issue Progress WebSocket Ticket (Bearer required)
+```http
+GET /reviews/:id/progress/ticket
+```
+
+Returns `{ "ticket": "...", "expires_in": 30 }`.
 
 #### Get Progress (REST)
 ```http
@@ -855,12 +866,19 @@ curl -X POST http://localhost:8080/api/v1/reviews \
 
 2. **Connect WebSocket for Progress**
 ```javascript
-const ws = new WebSocket('ws://localhost:8080/api/v1/reviews/review-xxx/progress');
+// 先以 Bearer 换取短时效握手票据
+const res = await fetch('/api/v1/reviews/review-xxx/progress/ticket', {
+  headers: { Authorization: `Bearer ${token}` },
+}).then((r) => r.json());
+// 再携带 ?ticket= 连接 WebSocket
+const ws = new WebSocket(`ws://localhost:8080/api/v1/reviews/review-xxx/progress?ticket=${encodeURIComponent(res.data.ticket)}`);
 ws.onmessage = (event) => {
   const data = JSON.parse(event.data);
   console.log(`Phase: ${data.phase}, Progress: ${data.progress}%`);
 };
 ```
+
+> 非浏览器客户端也可直接带 `Authorization: Bearer <token>` 头发起 WS 升级。
 
 3. **Get Results**
 ```bash
