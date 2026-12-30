@@ -20,6 +20,7 @@ import (
 	settingsHandler "github.com/yi-nology/code-review-service/biz/handler/settings_service"
 	"github.com/yi-nology/code-review-service/biz/router"
 	"github.com/yi-nology/code-review-service/internal/config"
+	authdomain "github.com/yi-nology/code-review-service/internal/domain/auth"
 	"github.com/yi-nology/code-review-service/internal/middleware"
 	ocrcore "github.com/yi-nology/code-review-service/internal/ocr"
 	"github.com/yi-nology/code-review-service/internal/readiness"
@@ -155,6 +156,7 @@ func RegisterRoutes(h *server.Hertz, db *gorm.DB, llmMetrics *ocrcore.Metrics, o
 	swagger.RegisterRoutes(h)
 
 	router.GeneratedRegister(h)
+	registerProgressTicketRoute(h, cfg.Auth.Token)
 	registerReviewExtraRoutes(h, repos)
 	registerDelegateRoutes(h)
 	registerSettingsExtraRoutes(h)
@@ -189,6 +191,29 @@ func registerAuthRoutes(h *server.Hertz) {
 	h.GET("/api/v1/settings/tokens", authHandler.ListTokens)
 	h.DELETE("/api/v1/settings/tokens/:id", authHandler.DeleteToken)
 	h.GET("/api/v1/settings/audit-logs", authHandler.ListAudit)
+}
+
+// registerProgressTicketRoute 注册进度 WebSocket 握手票据签发端点。
+// 该端点走全局 Bearer 鉴权（路径不以 /progress 结尾，不跳过鉴权）；
+// 浏览器 WS 无法携带 Authorization 头，先经本端点换取短时效、绑定 reviewID
+// 的握手票据，再以 ?ticket= 发起 WS 升级（校验见 internal/middleware）。
+func registerProgressTicketRoute(h *server.Hertz, authToken string) {
+	h.GET("/api/v1/reviews/:id/progress/ticket", func(ctx context.Context, c *app.RequestContext) {
+		reviewID := c.Param("id")
+		if reviewID == "" {
+			c.SetStatusCode(http.StatusBadRequest)
+			return
+		}
+		ticket := authdomain.IssueProgressTicket(authToken, reviewID, time.Now())
+		if ticket == "" {
+			c.SetStatusCode(http.StatusServiceUnavailable)
+			return
+		}
+		common.Success(c, map[string]any{
+			"ticket":     ticket,
+			"expires_in": int(authdomain.ProgressTicketTTL / time.Second),
+		})
+	})
 }
 
 func registerReviewExtraRoutes(h *server.Hertz, repos *repository.RepoContainer) {

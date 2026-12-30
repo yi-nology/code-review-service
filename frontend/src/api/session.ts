@@ -87,8 +87,18 @@ export const progressApi = {
   },
 
   /**
+   * 换取进度 WebSocket 握手票据（短时效、绑定 reviewId）。
+   * 浏览器 WebSocket 无法携带 Authorization 头，需先经已鉴权的 REST 端点取票。
+   */
+  async getProgressTicket(reviewId: string): Promise<string> {
+    const response: any = await request.get(`/reviews/${reviewId}/progress/ticket`)
+    return response?.ticket || ''
+  },
+
+  /**
    * 连接 review 实时进度 WebSocket。
    *
+   * 先换取短时效 ticket，再以 ?ticket= 发起同源升级（零凭据/跨站升级会被拒绝）。
    * 返回一个控制对象，调用方可通过 close() 主动断开（不会触发 onClose 回调，
    * 避免断开后误重连）。onMessage 收到的是已 JSON.parse 的事件对象。
    */
@@ -98,37 +108,55 @@ export const progressApi = {
     handlers?: { onClose?: () => void; onError?: () => void },
   ): { close: () => void } {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const wsUrl = `${protocol}//${window.location.host}/api/v1/reviews/${reviewId}/progress`
 
     let closed = false
-    const ws = new WebSocket(wsUrl)
+    let ws: WebSocket | null = null
 
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data)
-        onMessage(data)
-      } catch {
-        // 忽略无法解析的消息
+    const open = (ticket: string) => {
+      if (closed) return
+      const query = ticket ? `?ticket=${encodeURIComponent(ticket)}` : ''
+      const wsUrl = `${protocol}//${window.location.host}/api/v1/reviews/${reviewId}/progress${query}`
+      const socket = new WebSocket(wsUrl)
+      ws = socket
+
+      socket.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data)
+          onMessage(data)
+        } catch {
+          // 忽略无法解析的消息
+        }
+      }
+
+      socket.onerror = () => {
+        handlers?.onError?.()
+      }
+
+      socket.onclose = () => {
+        if (!closed) handlers?.onClose?.()
       }
     }
 
-    ws.onerror = () => {
-      handlers?.onError?.()
-    }
-
-    ws.onclose = () => {
-      if (!closed) handlers?.onClose?.()
-    }
+    progressApi.getProgressTicket(reviewId).then(
+      (ticket) => open(ticket),
+      () => {
+        if (closed) return
+        handlers?.onError?.()
+        handlers?.onClose?.()
+      },
+    )
 
     return {
       close() {
         closed = true
+        if (!ws) return
         ws.onclose = null
         ws.onmessage = null
         ws.onerror = null
         if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
           ws.close()
         }
+        ws = null
       },
     }
   },
