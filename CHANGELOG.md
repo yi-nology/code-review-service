@@ -48,6 +48,32 @@
   修法：先等 stderr 读到 EOF（`stderrDone`）再 `Wait`；上界由 attempt ctx 兜底
   （ctx 到期时进程被杀、管道随之关闭），不引入新的挂起路径。
 
+## [0.7.1] - 2026-12-31
+
+修复评审链路三处缺陷（#30 / #31 / #32，PR #33）：扫描任务与评审队列的归属隔离、
+scope 阶段失败的工作区泄漏、风险标题的多字节 UTF-8 截断。
+
+### Fixed
+
+- **异步仓库扫描与评审 worker 共用 reviews 队列（#30）**：`ClaimQueued` /
+  `FailStaleRunning` / `RequeueStale` 统一排除 `callback_mode = 'scan'` 的扫描行
+  （`internal/repository/postgres/review.go` 的 `scanQueueExclusionClause`）——
+  扫描行归进程内 goroutine 所有，worker 认领后只会当「重启遗留扫描」判失败并错写
+  scan 目标 commit status。同时 `runDetached` 新增 `onAbort` 回调：排队等并发槽
+  期间请求 ctx 取消时，`scanAsync` 用独立短超时 ctx（`scanAbortPersistTimeout=10s`）
+  调 `recordScanFailure` 写终态 failed + 原因（此前只记 WARN 就 return，记录永久
+  滞留 queued）。回归：`TestScanAsync_QueuedCancelConvergesTerminalState`、
+  `TestReviewRepo_ClaimQueued_SkipsScanQueued`、`TestReviewRepo_StaleReap_SkipsScan`。
+- **scope 阶段失败泄漏已克隆工作区（#31）**：`pipeline.Run` 改具名返回值，defer
+  在所有返回路径（含早退失败）装配 `out.Cleanup`；工作区清理闭包在 Step 1
+  Prepare 成功后立即登记（原登记在 rules 之后，scope 失败拿不到清理）。
+  `eino.Executor` 的 `defer out.Cleanup()`（nil 保护）提前到错误分支之前，
+  失败返回同样执行已登记清理。回归：`TestPipeline_ScopeFailure_ReturnsWorkspaceCleanup`。
+- **`argusFindingTitle` 按字节截断切坏多字节 rune（#32）**：改按 rune 计数 +
+  `strutil.Truncate` 截断（rune 边界、总长含省略号 ≤120 rune），首句分支同样按
+  rune 判定，不再生成非法 UTF-8 标题。回归：`TestArgusFindingTitle_UTF8Safe`。
+
+
 ## [0.7.0] - 2026-11-13
 
 仓级兼容垫片清仓：删 `internal/service/review/report.go` 里转发 `internal/domain/scoring`
