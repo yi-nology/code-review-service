@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -206,4 +207,106 @@ func TestMergeRequirementsIntoBackground(t *testing.T) {
 			}
 		})
 	}
+}
+
+// gateOccupyingScanRunner 占住并发槽直到 ctx 取消，用于构造「扫描排队等槽」场景。
+type gateOccupyingScanRunner struct {
+	entered chan struct{}
+	done    chan struct{}
+	once    sync.Once
+}
+
+func newGateOccupyingScanRunner() *gateOccupyingScanRunner {
+	return &gateOccupyingScanRunner{entered: make(chan struct{}, 1), done: make(chan struct{})}
+}
+
+func (r *gateOccupyingScanRunner) Scan(ctx context.Context, _ domain.Workspace, _ domain.ScanRequest) (*domain.ScanResult, error) {
+	select {
+	case r.entered <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	r.once.Do(func() { close(r.done) })
+	return nil, ctx.Err()
+}
+
+// TestScanAsync_QueuedCancelConvergesTerminalState 回归 #30：扫描记录先落库为
+// queued、再在后台 goroutine 里等并发槽。等槽期间请求 ctx 取消时，旧实现只记
+// 一条 WARN 就 return，记录永久滞留 queued（worker 不再认领 scan 行，没有别的
+// 收敛路径）。修复后必须在放弃排队时回写终态 failed。
+func TestScanAsync_QueuedCancelConvergesTerminalState(t *testing.T) {
+	repo := &mockReviewRepo{}
+	scanRunner := newGateOccupyingScanRunner()
+	svc := review.NewService(review.ServiceConfig{
+		ReviewRepo:      repo,
+		OCRSettingsRepo: &mockOCRSettingsRepo{},
+		ProjectRepo:     &mockProjectPolicyRepo{},
+		Policy:          policy.NewEngine(policy.Config{FailOn: "critical"}),
+		Providers: newTestProviders(testProvider{
+			name: "gitea",
+			prepare: func(_ context.Context, _ domain.Request) (domain.Workspace, error) {
+				return domain.Workspace{Dir: t.TempDir()}, nil
+			},
+		}),
+		Runner:      &countingRunner{},
+		ScanRunner:  scanRunner,
+		Executor:    mockExecutor{runner: &countingRunner{}, repo: &mockReviewRepo{}},
+		Concurrency: 1,
+	})
+
+	// 第一份扫描占满唯一并发槽（阻塞在 runner 里直到其 ctx 取消）。
+	ctx1, cancel1 := context.WithCancel(context.Background())
+	defer cancel1()
+	if _, err := svc.Scan(ctx1, domain.ScanRequest{Provider: "gitea", Repo: "owner/repo", HeadSHA: "1111111"}); err != nil {
+		t.Fatalf("first Scan: %v", err)
+	}
+	select {
+	case <-scanRunner.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first scan did not enter runner within 2s")
+	}
+
+	// 第二份扫描只能排队等槽；此时请求 ctx 取消。
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	second, err := svc.Scan(ctx2, domain.ScanRequest{Provider: "gitea", Repo: "owner/repo", HeadSHA: "2222222"})
+	if err != nil {
+		t.Fatalf("second Scan: %v", err)
+	}
+	cancel2()
+
+	findRecord := func(id string) *domain.Record {
+		for _, r := range repo.snapshot() {
+			if r.ID == id {
+				return r
+			}
+		}
+		return nil
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	var rec *domain.Record
+	for time.Now().Before(deadline) {
+		if rec = findRecord(second.ReviewID); rec != nil && rec.Status == "failed" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if rec == nil {
+		t.Fatalf("expected scan record %s persisted", second.ReviewID)
+	}
+	if rec.Status != "failed" {
+		t.Fatalf("排队期间 ctx 取消后扫描记录应收敛到终态 failed，实际 status=%q", rec.Status)
+	}
+	if rec.Response.Error == "" {
+		t.Error("终态记录应写明放弃排队原因（response.error 为空）")
+	}
+
+	cancel1()
+	select {
+	case <-scanRunner.done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first scan runner did not observe cancellation")
+	}
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancelShutdown()
+	_ = svc.Shutdown(shutdownCtx)
 }

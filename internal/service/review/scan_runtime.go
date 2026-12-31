@@ -42,8 +42,10 @@ func (r *scanRuntime) registerCancel(ctx context.Context, id string) (context.Co
 }
 
 // runDetached 在后台 goroutine 执行 fn：占用并发槽、登记 in-flight、
-// 注册可取消扫描（id 为空时不注册取消项）。ctx 取消时放弃排队直接返回。
-func (r *scanRuntime) runDetached(ctx context.Context, id string, fn func(scanCtx context.Context)) {
+// 注册可取消扫描（id 为空时不注册取消项）。ctx 在排队等槽期间取消时放弃执行，
+// 并调用 onAbort（若非 nil）把记录收敛到终态——否则该记录永久滞留 queued
+// （scan 行不归 worker 认领，见 postgres ReviewRepo.ClaimQueued）。
+func (r *scanRuntime) runDetached(ctx context.Context, id string, fn func(scanCtx context.Context), onAbort func()) {
 	r.inFlight.Add(1)
 	async.GoSafe(func() {
 		defer r.inFlight.Done()
@@ -52,6 +54,9 @@ func (r *scanRuntime) runDetached(ctx context.Context, id string, fn func(scanCt
 		if !ok {
 			if id != "" {
 				logx.Warnf("scan %s cancelled while waiting for concurrency slot", id)
+			}
+			if onAbort != nil {
+				onAbort()
 			}
 			return
 		}

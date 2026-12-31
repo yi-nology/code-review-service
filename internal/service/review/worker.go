@@ -244,6 +244,9 @@ func (s *Service) worker(ctx context.Context, workerID int, pollInterval time.Du
 		}
 
 		if req.CallbackMode == "scan" {
+			// 正常不会走到：ClaimQueued 已把 callback_mode='scan' 的 queued 行
+			// 排除在认领集合外（scan 由进程内 goroutine 执行，见 #30）。仅当
+			// 仓储过滤失效或旧版本遗留行被认领时兜底收敛终态，避免永久滞留。
 			logx.Warnf("worker: orphaned scan review from server restart, marking as failed: %s", review.ID)
 			s.failureReporter.Report(ctx, review.ID, req, "worker", fmt.Errorf("scan was interrupted by server restart"), domain.OCRMetadata{})
 			release()

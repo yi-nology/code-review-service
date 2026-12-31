@@ -187,6 +187,12 @@ func reviewSortClause(by, order string) string {
 	return "updated_at DESC, id DESC"
 }
 
+// scanQueueExclusionClause 把 scan 行排除在 worker 队列之外：callback_mode='scan'
+// 的记录归进程内扫描 goroutine 所有（scanAsync 先落 queued 再由后台 goroutine
+// 置 running），worker 无法执行扫描，认领后只会当「重启遗留扫描」判失败并错写
+// 扫描目标的 commit status（#30）。
+const scanQueueExclusionClause = "COALESCE(request::jsonb->>'callback_mode', '') <> 'scan'"
+
 func (r *ReviewRepo) ClaimQueued(ctx context.Context, limit int) ([]domain.Record, error) {
 	var ms []models.Review
 
@@ -195,6 +201,7 @@ func (r *ReviewRepo) ClaimQueued(ctx context.Context, limit int) ([]domain.Recor
 			WITH claimed AS (
 				SELECT id FROM reviews
 				WHERE status = 'queued' AND deleted_at IS NULL
+				  AND `+scanQueueExclusionClause+`
 				ORDER BY created_at
 				FOR UPDATE SKIP LOCKED
 				LIMIT ?
@@ -231,6 +238,7 @@ func (r *ReviewRepo) FailStaleRunning(ctx context.Context, before time.Time) ([]
 		if err := tx.Raw(`
 			SELECT * FROM reviews
 			WHERE status = 'running' AND updated_at < ? AND retry_count >= ?
+			  AND `+scanQueueExclusionClause+`
 			FOR UPDATE SKIP LOCKED
 		`, before, MaxRequeueRetries).Scan(&ms).Error; err != nil {
 			return err
@@ -260,6 +268,7 @@ func (r *ReviewRepo) FailStaleRunning(ctx context.Context, before time.Time) ([]
 func (r *ReviewRepo) RequeueStale(ctx context.Context, before time.Time) (int64, error) {
 	res := r.db.WithContext(ctx).Model(&models.Review{}).
 		Where("status = 'running' AND updated_at < ? AND retry_count < ?", before, MaxRequeueRetries).
+		Where(scanQueueExclusionClause).
 		Updates(map[string]interface{}{
 			"status":      "queued",
 			"retry_count": gormLib.Expr("retry_count + 1"),
