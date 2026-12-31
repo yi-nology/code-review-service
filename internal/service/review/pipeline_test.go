@@ -368,3 +368,40 @@ func TestPipeline_WritesOCRInput(t *testing.T) {
 		t.Errorf("OCR 输入快照的 SHA = %q/%q, want aaa/bbb", in.Workspace.BaseSHA, in.Workspace.HeadSHA)
 	}
 }
+
+// TestPipeline_ScopeFailure_ReturnsWorkspaceCleanup 回归 #31：工作区清理必须
+// 在 Step 1 Prepare 成功后就登记（早于 scope 等可失败步骤），失败返回也要
+// 携带已登记的 Cleanup——否则每次 scope 失败都泄漏一份临时克隆。
+func TestPipeline_ScopeFailure_ReturnsWorkspaceCleanup(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "review-workspace-leak")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	store := newFakeStore()
+	policyRepo := &pipePolicyRepo{policy: projectpolicy.ProjectPolicy{
+		Provider:    "github",
+		Repo:        "o/r",
+		IgnorePaths: json.RawMessage(`["docs/**"]`),
+	}}
+	p := NewPipeline(store, policyRepo, &pipeGlobalRulesRepo{}, &pipeRulePackageRepo{},
+		&pipeAgentRepo{}, &pipeOCRSettingsRepo{}, nil, nil)
+
+	out, err := p.Run(context.Background(), PipelineInput{
+		ReviewID: "r1",
+		Request:  domain.Request{Provider: "github", Repo: "o/r"},
+		Provider: &pipeProvider{workspace: domain.Workspace{Dir: dir}},
+	})
+	if err == nil {
+		t.Fatal("scope 过滤失败应返回错误")
+	}
+	if got := StageOf(err); got != "scope" {
+		t.Errorf("失败环节 = %q, want %q", got, "scope")
+	}
+	if out.Cleanup == nil {
+		t.Fatal("scope 失败返回必须携带已登记的工作区 Cleanup（否则临时克隆泄漏）")
+	}
+	out.Cleanup()
+	if _, statErr := os.Stat(dir); !os.IsNotExist(statErr) {
+		t.Fatalf("Cleanup 后工作区应被删除, stat err=%v", statErr)
+	}
+}

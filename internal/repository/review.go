@@ -21,11 +21,15 @@ type ReviewRepository interface {
 	AggregateStats(ctx context.Context, opts domain.ListOptions) (*domain.AggregateStats, error)
 	ProjectOCRMetrics(ctx context.Context, opts domain.ProjectStatsOptions) (*domain.ProjectOCRMetrics, error)
 	ProjectOCRTrend(ctx context.Context, opts domain.ProjectStatsOptions) ([]domain.ProjectOCRTrendPoint, error)
+	// ClaimQueued 认领可执行的 queued 评审。callback_mode='scan' 的扫描行归
+	// 进程内扫描 goroutine 所有，不在 worker 认领集合内（#30）。
 	ClaimQueued(ctx context.Context, limit int) ([]domain.Record, error)
 	// RequeueStale 重新入队 stale 的 running 评审（retry_count 未达上限，计数 +1）。
+	// 不触碰 callback_mode='scan' 的扫描行。
 	RequeueStale(ctx context.Context, before time.Time) (int64, error)
 	// FailStaleRunning 把 stale 且重试已达上限的 running 评审置为 failed 并返回记录，
 	// 供上层经 FailureReporter 补写终态门禁 status（MR 不被永久 pending 卡住）。
+	// 不触碰 callback_mode='scan' 的扫描行。
 	FailStaleRunning(ctx context.Context, before time.Time) ([]domain.Record, error)
 	// TouchRunning 心跳：刷新执行中评审的 updated_at，防止长评审被误判为 stale。
 	TouchRunning(ctx context.Context, reviewID string) error

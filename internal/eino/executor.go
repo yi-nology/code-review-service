@@ -196,6 +196,12 @@ func (e *Executor) Execute(ctx context.Context, id string, req domain.Request, p
 		UseWorkflow:      useWorkflow,
 		ExecutionMode:    e.executionMode(useWorkflow),
 	})
+	// 工作区目录与合并后的规则文件在引擎执行期间必须存活，因此清理责任留在
+	// 调用方而不是管线内部；但失败返回同样携带已登记的清理闭包（#31），所以
+	// defer 必须早于错误分支注册。
+	if out.Cleanup != nil {
+		defer out.Cleanup()
+	}
 	if err != nil {
 		stage := review.StageOf(err)
 		if stage == "" {
@@ -204,9 +210,6 @@ func (e *Executor) Execute(ctx context.Context, id string, req domain.Request, p
 		e.recordFailure(ctx, id, req, stage, err)
 		return domain.Response{}, err
 	}
-	// 工作区目录与合并后的规则文件在引擎执行期间必须存活，
-	// 因此清理责任留在调用方而不是管线内部。
-	defer out.Cleanup()
 
 	if useWorkflow {
 		return e.executeWithWorkflow(ctx, id, req, out)

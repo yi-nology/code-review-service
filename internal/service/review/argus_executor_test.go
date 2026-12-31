@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/yi-nology/code-review-service/internal/domain/page"
 
@@ -283,4 +285,38 @@ func (s *stubExecutor) Execute(_ context.Context, _ string, _ domain.Request, _ 
 	s.called = true
 	s.calls++
 	return domain.Response{}, nil
+}
+
+// TestArgusFindingTitle_UTF8Safe 回归 #32：argusFindingTitle 曾按 120 **字节**
+// 切片，中文评语（3 字节/字）会切在多字节 rune 中间，产出非法 UTF-8 标题。
+func TestArgusFindingTitle_UTF8Safe(t *testing.T) {
+	longCN := "a" + strings.Repeat("审", 40) // 121 字节 / 41 rune
+	if got := argusFindingTitle(longCN); got != longCN {
+		t.Errorf("121 字节（41 rune）中文评语不应被截断: got %q", got)
+	}
+	for _, tc := range []struct {
+		name  string
+		input string
+	}{
+		{"超长中文", strings.Repeat("审", 200)},
+		{"超长中文带逗号", strings.Repeat("审查发现严重问题，需要修复", 20)},
+		{"超长 ASCII", strings.Repeat("a", 300)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			title := argusFindingTitle(tc.input)
+			if !utf8.ValidString(title) {
+				t.Fatalf("标题必须是合法 UTF-8: %q", title)
+			}
+			if n := utf8.RuneCountInString(title); n > argusFindingTitleMaxRunes {
+				t.Errorf("标题 rune 数 %d 超过上限 %d", n, argusFindingTitleMaxRunes)
+			}
+			if !strings.HasSuffix(title, "…") {
+				t.Errorf("截断后应以省略号收尾: %q", title)
+			}
+		})
+	}
+	// 首句在 120 rune 以内直接取首句（既有语义不变）。
+	if got := argusFindingTitle("首句结论。后面是详细说明"); got != "首句结论" {
+		t.Errorf("首句标题 = %q, want 首句结论", got)
+	}
 }

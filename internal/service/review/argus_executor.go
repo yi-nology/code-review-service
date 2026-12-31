@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/yi-nology/code-review-service/internal/argusclient"
 	"github.com/yi-nology/code-review-service/internal/domain/argusingest"
@@ -21,6 +22,7 @@ import (
 	"github.com/yi-nology/code-review-service/internal/repository"
 	"github.com/yi-nology/code-review-service/internal/service/progress"
 	"github.com/yi-nology/code-review-service/internal/service/statuscheck"
+	"github.com/yi-nology/code-review-service/internal/strutil"
 
 	"github.com/oekit/concurrency/async"
 	"github.com/oekit/logx"
@@ -391,20 +393,28 @@ func argusSeverityToDomain(s string) string {
 	}
 }
 
+// argusFindingTitleMaxRunes 是 argus finding 标题的最大 rune 数（含截断省略号）。
+const argusFindingTitleMaxRunes = 120
+
 // argusFindingTitle 取意见首句做标题（argus 评语是整段文字，前端列表只展示标题）。
+//
+// 长度按 rune 计并沿 rune 边界截断（strutil.Truncate）：按字节切片会切在多字节
+// rune 中间，中文评语因此产出非法 UTF-8 标题（#32）。
 func argusFindingTitle(comment string) string {
 	trimmed := strings.TrimSpace(comment)
-	if i := strings.IndexAny(trimmed, "。；\n"); i > 0 && i <= 120 {
+	if i := strings.IndexAny(trimmed, "。；\n"); i > 0 && utf8.RuneCountInString(trimmed[:i]) <= argusFindingTitleMaxRunes {
 		return trimmed[:i]
 	}
-	if len(trimmed) > 120 {
-		cut := trimmed[:120]
-		if i := strings.LastIndexAny(cut, "，, "); i > 60 {
-			cut = cut[:i]
-		}
-		return cut + "…"
+	if utf8.RuneCountInString(trimmed) <= argusFindingTitleMaxRunes {
+		return trimmed
 	}
-	return trimmed
+	// Truncate 保证总长（含省略号）≤ 上限；去掉省略号后按逗号/空格回退再补回，
+	// 避免标题断在句子/词组中间。
+	body := strings.TrimSuffix(strutil.Truncate(trimmed, argusFindingTitleMaxRunes), "…")
+	if i := strings.LastIndexAny(body, "，, "); i > 0 && utf8.RuneCountInString(body[:i]) > 60 {
+		body = body[:i]
+	}
+	return body + "…"
 }
 
 func argusFindingAgents(by string) []string {

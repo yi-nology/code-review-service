@@ -164,7 +164,12 @@ func NewPipeline(
 // Run 执行前置编排（Step 0 ~ 2.8）。
 //
 // 失败语义：任一步失败即返回错误，调用方负责失败上报（统一走 FailureReporter）。
-func (p *Pipeline) Run(ctx context.Context, in PipelineInput) (PipelineOutput, error) {
+//
+// 清理语义：执行清理的责任在调用方（工作区与规则文件在引擎执行期间必须存活），
+// 但**登记**在管线内完成——所有返回路径（成功或早退失败）都携带已登记的
+// PipelineOutput.Cleanup（具名返回值由 defer 装配）。调用方在成功与失败两条
+// 路径上都必须执行它，否则 scope 等早退失败会把已克隆的工作区漏在临时目录（#31）。
+func (p *Pipeline) Run(ctx context.Context, in PipelineInput) (out PipelineOutput, err error) {
 	id := in.ReviewID
 	req := in.Request
 
@@ -172,12 +177,18 @@ func (p *Pipeline) Run(ctx context.Context, in PipelineInput) (PipelineOutput, e
 		ctx = progress.WithProgressReporter(ctx, in.ProgressReporter)
 	}
 
-	// 清理责任在调用方（工作区与规则文件在引擎执行期间必须存活）。
+	// 清理责任在调用方（工作区与规则文件在引擎执行期间必须存活）；
+	// 失败早退同样通过 out.Cleanup 交出已登记清理。
 	var cleanups []func()
+	cleanupAll := func() {
+		for _, c := range cleanups {
+			if c != nil {
+				c()
+			}
+		}
+	}
 	defer func() {
-		// 管线内部失败时（返回错误），此处不清理——交给调用方的失败路径处理；
-		// 正常路径下由 PipelineOutput.Cleanup 统一清理。
-		_ = cleanups
+		out.Cleanup = cleanupAll
 	}()
 
 	// Step 0: 初始 OCR 输入（此时工作区还不存在，只落 binary 与标识）。
@@ -208,6 +219,17 @@ func (p *Pipeline) Run(ctx context.Context, in PipelineInput) (PipelineOutput, e
 		map[string]any{"provider": req.Provider, "repo": req.Repo, "base_sha": req.BaseSHA, "head_sha": req.HeadSHA, "pull_request_id": req.PullRequestID},
 		map[string]any{"dir": workspace.Dir, "base_sha": workspace.BaseSHA, "head_sha": workspace.HeadSHA, "diff_bytes": len(workspace.Diff), "scope": workspace.Scope},
 	))
+
+	// 工作区一经创建立刻登记清理：scope / rules 等后续步骤失败时（早退返回
+	// 错误）也带着这条清理闭包，不漏临时克隆（#31）。
+	if workspace.Dir != "" {
+		dir := workspace.Dir
+		cleanups = append(cleanups, func() {
+			if err := os.RemoveAll(dir); err != nil {
+				logx.Warn("failed to remove review workspace", "dir", dir, "error", err)
+			}
+		})
+	}
 
 	if workspace.BaseSHA != "" || workspace.HeadSHA != "" {
 		req.BaseSHA = workspace.BaseSHA
@@ -302,14 +324,6 @@ func (p *Pipeline) Run(ctx context.Context, in PipelineInput) (PipelineOutput, e
 		p.appendAuditStep(ctx, id, stepRules.Done("规则仓库未配置", "globalRulesRepo 为 nil", nil, nil))
 	}
 
-	if workspace.Dir != "" {
-		cleanups = append(cleanups, func() {
-			if err := os.RemoveAll(workspace.Dir); err != nil {
-				logx.Warn("failed to remove review workspace", "dir", workspace.Dir, "error", err)
-			}
-		})
-	}
-
 	ocrInput := p.buildOCRInput(ctx, workspace, req)
 	if err := WriteOCRInput(ctx, p.store, id, ocrInput); err != nil {
 		logx.Warn("failed to update OCR input", "review_id", id, "error", err)
@@ -402,13 +416,6 @@ func (p *Pipeline) Run(ctx context.Context, in PipelineInput) (PipelineOutput, e
 		Workspace:     workspace,
 		ProjectPolicy: projectPolicy,
 		MemoryContext: memoryContext,
-		Cleanup: func() {
-			for _, c := range cleanups {
-				if c != nil {
-					c()
-				}
-			}
-		},
 	}, nil
 }
 

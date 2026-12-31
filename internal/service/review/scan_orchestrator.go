@@ -19,6 +19,10 @@ import (
 	"github.com/oekit/logx"
 )
 
+// scanAbortPersistTimeout 是「排队期间被取消」时回写终态的超时预算
+// （请求 ctx 已取消，终态落库必须换独立 ctx）。
+const scanAbortPersistTimeout = 10 * time.Second
+
 // updateReviewFields 事务内按 reviewID 修改评审记录（与 Service.updateReviewFields 同一仓储路径）。
 func (o *ScanOrchestrator) updateReviewFields(ctx context.Context, reviewID string, fn func(review *domain.Record)) error {
 	return o.store.UpdateInTransaction(ctx, reviewID, func(review *domain.Record) error {
@@ -172,11 +176,18 @@ func (o *ScanOrchestrator) scanAsync(ctx context.Context, req domain.ScanRequest
 
 	// 后台执行：占用并发槽、登记 in-flight、注册可取消扫描，
 	// 生命周期设施统一走共享 scanRuntime（与 worker 同一套）。
+	// 排队等槽期间请求 ctx 取消 → 放弃执行并把记录回写为终态 failed，
+	// 不留永久 queued（scan 行不归 worker 认领，没人会再收敛它）。
 	o.runtime.runDetached(ctx, id, func(scanCtx context.Context) {
 		if o.progress != nil {
 			defer o.progress.RemoveTracker(id)
 		}
 		o.runScanBackground(scanCtx, id, req, reporter)
+	}, func() {
+		// 请求 ctx 已取消，落终态必须换一个不随请求取消的短超时 ctx。
+		abortCtx, cancel := context.WithTimeout(context.Background(), scanAbortPersistTimeout)
+		defer cancel()
+		o.recordScanFailure(abortCtx, id, errors.New("scan cancelled while waiting for concurrency slot"))
 	})
 
 	return &domain.ScanResult{ReviewID: id}, nil

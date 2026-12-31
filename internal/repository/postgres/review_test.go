@@ -537,3 +537,97 @@ func TestReviewRepo_ListEngineFilter(t *testing.T) {
 		t.Fatalf("engine=ocr running = %d, want 0", aggOCR.Running)
 	}
 }
+
+// TestReviewRepo_ClaimQueued_SkipsScanQueued 回归 #30：callback_mode=scan 的
+// queued 行归进程内扫描 goroutine 所有，worker 的 ClaimQueued 不得认领——
+// 否则会被 worker 当「服务重启遗留扫描」判失败并错写扫描目标 commit status。
+func TestReviewRepo_ClaimQueued_SkipsScanQueued(t *testing.T) {
+	resetTables(t)
+	ctx := context.Background()
+	repo := NewReviewRepo(testDB)
+
+	scan := newReview("scan-q", "gitea", "acme/app", "queued")
+	scan.PullRequestID = ""
+	scan.Request = domain.Request{Provider: "gitea", Repo: "acme/app", CallbackMode: "scan"}
+	if err := repo.Create(ctx, scan); err != nil {
+		t.Fatalf("Create scan: %v", err)
+	}
+	normal := newReview("pr-q", "gitea", "acme/app", "queued")
+	if err := repo.Create(ctx, normal); err != nil {
+		t.Fatalf("Create pr: %v", err)
+	}
+
+	claimed, err := repo.ClaimQueued(ctx, 10)
+	if err != nil {
+		t.Fatalf("ClaimQueued: %v", err)
+	}
+	if len(claimed) != 1 || claimed[0].ID != "pr-q" {
+		t.Fatalf("ClaimQueued 只应认领评审行（pr-q），不得认领 scan 行: %+v", claimed)
+	}
+	got, err := repo.GetByReviewID(ctx, "scan-q")
+	if err != nil {
+		t.Fatalf("GetByReviewID(scan-q): %v", err)
+	}
+	if got.Status != "queued" {
+		t.Fatalf("scan 行应保持 queued 等进程内扫描执行，实际 status=%q", got.Status)
+	}
+}
+
+// TestReviewRepo_StaleReap_SkipsScan 回归 #30：崩溃遗留的 running scan 行不归
+// worker 队列管——RequeueStale 不得把它重排成 queued（没人会认领），
+// FailStaleRunning 也不得把它当评审孤儿淘汰（会错写扫描目标的 commit status）。
+func TestReviewRepo_StaleReap_SkipsScan(t *testing.T) {
+	resetTables(t)
+	ctx := context.Background()
+	repo := NewReviewRepo(testDB)
+
+	scan := newReview("scan-r", "gitea", "acme/app", "running")
+	scan.PullRequestID = ""
+	scan.Request = domain.Request{Provider: "gitea", Repo: "acme/app", CallbackMode: "scan"}
+	if err := repo.Create(ctx, scan); err != nil {
+		t.Fatalf("Create scan: %v", err)
+	}
+	// 普通评审孤儿做对照（未达重试上限 → 应被重排）。
+	normal := newReview("pr-r", "gitea", "acme/app", "running")
+	normal.PullRequestID = "200"
+	normal.Request = domain.Request{Provider: "gitea", Repo: "acme/app", PullRequestID: "200"}
+	if err := repo.Create(ctx, normal); err != nil {
+		t.Fatalf("Create pr: %v", err)
+	}
+	stale := time.Now().Add(-2 * time.Hour)
+	if err := testDB.Exec("UPDATE reviews SET updated_at = ?, retry_count = ? WHERE review_id = ?", stale, MaxRequeueRetries, "scan-r").Error; err != nil {
+		t.Fatalf("age scan row: %v", err)
+	}
+	if err := testDB.Exec("UPDATE reviews SET updated_at = ? WHERE review_id = ?", stale, "pr-r").Error; err != nil {
+		t.Fatalf("age pr row: %v", err)
+	}
+
+	failed, err := repo.FailStaleRunning(ctx, time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatalf("FailStaleRunning: %v", err)
+	}
+	if len(failed) != 0 {
+		t.Fatalf("FailStaleRunning 不应淘汰 scan 行: %+v", failed)
+	}
+	n, err := repo.RequeueStale(ctx, time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatalf("RequeueStale: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("RequeueStale 应只重排普通评审行（1 条），got %d", n)
+	}
+	gotScan, err := repo.GetByReviewID(ctx, "scan-r")
+	if err != nil {
+		t.Fatalf("GetByReviewID(scan-r): %v", err)
+	}
+	if gotScan.Status != "running" {
+		t.Fatalf("scan 行不应被 worker 队列改写状态，实际 %q", gotScan.Status)
+	}
+	gotPR, err := repo.GetByReviewID(ctx, "pr-r")
+	if err != nil {
+		t.Fatalf("GetByReviewID(pr-r): %v", err)
+	}
+	if gotPR.Status != "queued" {
+		t.Fatalf("普通评审孤儿应被重排为 queued，实际 %q", gotPR.Status)
+	}
+}
