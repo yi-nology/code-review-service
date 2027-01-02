@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/oekit/core/workflow"
 	"github.com/oekit/logx"
-	"github.com/oekit/workflow"
 	"github.com/yi-nology/code-review-service/internal/ocr"
 	"github.com/yi-nology/code-review-service/internal/service/agent"
 	"github.com/yi-nology/code-review-service/internal/service/discussion"
