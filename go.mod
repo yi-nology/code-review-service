@@ -19,19 +19,18 @@ require (
 	github.com/oekit/bootstrap v0.9.2
 	github.com/oekit/bootstrap/nacos v0.3.29
 	github.com/oekit/bootstrap/obs v0.2.29
-	github.com/oekit/concurrency v0.55.0
-	github.com/oekit/core v0.25.0
+	github.com/oekit/concurrency v0.55.9
+	github.com/oekit/core v0.26.0
 	github.com/oekit/gormx v0.22.0
 	github.com/oekit/hertz v0.22.3
 	github.com/oekit/kitx v0.9.1
-	github.com/oekit/logx v0.19.0
+	github.com/oekit/logx v0.20.2
 	github.com/oekit/metrics v0.8.0
 	github.com/oekit/middleware v0.34.1
 	github.com/oekit/network v0.19.1
-	github.com/oekit/pkg v0.90.0
+	github.com/oekit/pkg v0.95.2
 	github.com/oekit/registry/nacos v0.4.2
 	github.com/oekit/tracing v0.11.0
-	github.com/oekit/workflow v0.14.0
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/prometheus/client_golang v1.25.0
 	github.com/swaggo/files v1.0.1
